@@ -1,0 +1,183 @@
+apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
+
+android {
+    namespace 'org.koreader.launcher'
+    ndkVersion '23.2.8568313'
+    ndkPath System.getenv('ANDROID_NDK_HOME')
+    compileSdk rootProject.ext.compileSdk
+    def baseVersionCode = versCode as Integer
+
+    aaptOptions {
+        noCompress '7z'
+    }
+
+    defaultConfig {
+        applicationId "org.koreader.launcher"
+        versionName versName
+        minSdkVersion rootProject.ext.minSdk
+        targetSdkVersion rootProject.ext.targetSdk
+
+        manifestPlaceholders.APP_NAME = projectName
+
+        buildConfigField "String", "APP_NAME", '"' + projectName + '"'
+        buildConfigField "boolean", "IN_APP_UPDATES", "false"
+        buildConfigField "boolean", "SUPPORTS_RUNTIME_CHANGES", "false"
+
+        buildConfigField "String", "SEVENZIP_LIB", '"' + sevenZipLib + '"'
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = [ '../assets', assetsPath ]
+            jniLibs.srcDirs = [ libsPath ]
+        }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+    }
+
+    buildFeatures {
+        buildConfig = true
+        viewBinding = true
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+
+        debug {
+            applicationIdSuffix ".debug"
+            minifyEnabled false
+            debuggable true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    flavorDimensions = [ 'ABI', 'CHANNEL'  ]
+    productFlavors {
+        arm {
+            ndk { abiFilters "armeabi-v7a" }
+            dimension = 'ABI'
+            versionCode = baseVersionCode * 10 + 1
+        }
+        arm64 {
+            ndk { abiFilters "arm64-v8a" }
+            dimension = 'ABI'
+            versionCode = baseVersionCode * 10 + 2
+        }
+        x86 {
+            ndk { abiFilters "x86" }
+            dimension = 'ABI'
+            versionCode = baseVersionCode * 10 + 3
+        }
+        x86_64 {
+            ndk { abiFilters "x86_64" }
+            dimension = 'ABI'
+            versionCode = baseVersionCode * 10 + 4
+        }
+
+        // E3.2 (2026-12-02): flavor CHỈ dùng cho AAB (Google Play) — gộp cả
+        // arm64-v8a + armeabi-v7a trong 1 bundle để máy 32-bit (Moaan InkPalm 5)
+        // vẫn cài được từ Play. KHÔNG dùng cho APK: make/android.mk chỉ gọi
+        // assemble<arm|arm64><Channel>… nên 2 nhánh cũ không đổi. Libs 2 ABI do
+        // deploy/build-aab.sh gộp vào $(INSTALL_DIR)/luajit-launcher/libs/.
+        universal {
+            ndk { abiFilters "arm64-v8a", "armeabi-v7a" }
+            dimension = 'ABI'
+            versionCode = baseVersionCode * 10 + 5
+        }
+
+        fdroid {
+            dimension = 'CHANNEL'
+            applicationIdSuffix = '.fdroid'
+        }
+        rocks {
+            dimension = 'CHANNEL'
+            buildConfigField "boolean", "IN_APP_UPDATES", "true"
+            buildConfigField "boolean", "SUPPORTS_RUNTIME_CHANGES", "true"
+        }
+        // E2.1 (2026-12-02): flavor ELITE — bản lên Google Play (KEHOACH §6 quyết #1, #2).
+        // - applicationId MỚI `vn.khosach.reader` (package Play độc lập; namespace Kotlin
+        //   giữ `org.koreader.launcher` → tên class JNI/Lua như `org.koreader.launcher.TtsHelper`
+        //   KHÔNG đổi — không phải sửa Lua).
+        // - minSdk 24 (Android 7.0) + targetSdk 36 (yêu cầu CH Play) — CHỈ flavor này;
+        //   FULL/LITE (fdroid/rocks) giữ nguyên 18/30 (không đụng 2 nhánh đang chạy).
+        // - KHÔNG bật IN_APP_UPDATES / SUPPORTS_RUNTIME_CHANGES (default false = không
+        //   self-update trên bản Play) và không kế thừa manifest rocks
+        //   (REQUEST_INSTALL_PACKAGES / DOWNLOAD_WITHOUT_NOTIFICATION chỉ ở flavor rocks).
+        elite {
+            dimension = 'CHANNEL'
+            applicationId "vn.khosach.reader"
+            minSdk 24
+            targetSdk 36
+        }
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+            // APK LITE (-Plite=true do make/android.mk thêm khi thấy marker .lite):
+            // bỏ native VLC. Đo từ APK full V3.3.11: libvlc.so 43MB (20.26MB đã
+            // nén trong APK) + libvlcjni 26KB + libc++_shared 0.4MB → -20.7MB.
+            // libc++_shared CHỈ libvlc.so cần (đã readelf toàn bộ 11 .so) → bỏ luôn.
+            // KHÔNG đụng Kotlin: VideoPlayerActivity vẫn compile; plugin VLC đã bị
+            // cắt khỏi bundle Lite nên không gì gọi android.playMedia.
+            if (project.hasProperty('lite')) {
+                excludes.add('lib/**/libvlc.so')
+                excludes.add('lib/**/libvlcjni.so')
+                excludes.add('lib/**/libc++_shared.so')
+                excludes.add('**/libvlc.so')
+                excludes.add('**/libvlcjni.so')
+                excludes.add('**/libc++_shared.so')
+            }
+        }
+        resources {
+            excludes += '/kotlin/**.kotlin_builtins'
+            excludes += '/kotlin/**.kotlin_metadata'
+            excludes += '/META-INF/**.kotlin_module'
+            excludes += '/META-INF/**.version'
+        }
+    }
+
+    lint {
+        disable 'ChromeOsAbiSupport'
+        disable 'GradleDependency'
+        disable 'QueryAllPackagesPermission'
+        disable 'SameParameterValue'
+        htmlReport false
+        xmlReport false
+    }
+
+    applicationVariants.configureEach { variant ->
+        variant.outputs.configureEach {
+            outputFileName = "NativeActivity.apk"
+        }
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation "androidx.core:core-ktx:$androidx_core_version"
+    implementation "androidx.appcompat:appcompat:$androidx_appcompat_version"
+    implementation "androidx.legacy:legacy-support-v4:$androidx_supportv4_version"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_plugin_version"
+    // VLC engine (nhúng video/audio/stream; LGPLv2.1 — khớp GPL-3 của KOReader)
+    implementation "org.videolan.android:libvlc-all:3.6.4"
+}

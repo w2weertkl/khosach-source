@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kho Sách: dialog xin quyền truy cập tất cả tệp (Android 11+ không tự cấp) -->
+    <string name="permission_manage_storage">Ứng dụng cần quyền truy cập tất cả tệp để mở thư viện sách.\nBấm "Mở Cài đặt" rồi bật "Cho phép quản lý tất cả tệp".</string>
+    <string name="permission_manage_ok">Mở Cài đặt</string>
+</resources>

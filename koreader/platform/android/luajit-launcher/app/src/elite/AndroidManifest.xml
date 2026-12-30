@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  E2.2a (2026-12-02): manifest riêng của flavor ELITE (bản lên Google Play).
+  Nguồn chung: app/src/main/AndroidManifest.xml — chỉ override những điểm Play không
+  cho phép / không cần. FULL (fdroid/rocks) KHÔNG dùng file này → không đổi 1 byte.
+-->
+<manifest
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- CH Play: QUERY_ALL_PACKAGES chỉ hợp lệ với trường hợp dùng đích danh — gỡ khỏi elite.
+         (FULL/LITE giữ nguyên: plugin syncbox/voiceinput quét app theo cách khác, không đụng.) -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:node="remove" />
+
+    <!-- E2b.4 (2026-12-02): ELITE KHÔNG dùng quyền "truy cập tất cả tệp".
+         Datadir nằm trong app sandbox (E2b.3a) + sách đọc qua SAF tree (E2b.3b).
+         FULL/LITE KHÔNG dùng manifest này → vẫn khai MANAGE_EXTERNAL_STORAGE như cũ. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:node="remove" />
+
+    <!-- Việc #3 (07/12/2026): TTS đọc nền khi tắt màn hình.
+         FOREGROUND_SERVICE + FOREGROUND_SERVICE_MEDIA_PLAYBACK (API 34 bắt buộc
+         quyền con theo type mediaPlayback) + WAKE_LOCK đều là normal permission
+         (không cần runtime). Service TtsService (main sourceSet) type mediaPlayback.
+         FULL/LITE không dùng file này → không đổi. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- GIỮ: RECORD_AUDIO (voiceinput — sẽ khai data safety) ·
+         WRITE_SETTINGS (BẰNG CHỨNG dùng thật: MainActivity.canWriteSystemSettings +
+         Settings.ACTION_MANAGE_WRITE_SETTINGS (MainActivity.kt:704) · Timeout.kt:134
+         SCREEN_OFF_TIMEOUT · device/lights/*Controller đặt SCREEN_BRIGHTNESS — xem
+         elite/E2-KETQUA-20261202.md §3). -->
+
+    <application
+        android:usesCleartextTraffic="false"
+        android:requestLegacyExternalStorage="false"
+        tools:replace="android:usesCleartextTraffic,android:requestLegacyExternalStorage,android:label"
+        android:label="Kho Sách">
+        <!-- Activity test exported=true + intent MAIN KHÔNG được lên Play → bỏ hẳn khỏi elite.
+             (FULL/LITE giữ nguyên TestActivity như cũ.) -->
+        <activity
+            android:name="org.koreader.launcher.TestActivity"
+            tools:node="remove" />
+        <!-- Việc #3 (07/12/2026): foreground service giữ TTS đọc nền.
+             exported=false (chỉ app gọi). FULL/LITE không khai → không đổi. -->
+        <service
+            android:name="org.koreader.launcher.TtsService"
+            android:foregroundServiceType="mediaPlayback"
+            android:exported="false" />
+    </application>
+</manifest>
